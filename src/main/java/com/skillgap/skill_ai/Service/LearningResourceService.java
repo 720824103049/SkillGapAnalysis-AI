@@ -27,6 +27,7 @@ public class LearningResourceService {
         this.roadmapRepository = roadmapRepository;
     }
 
+    // Add a resource to a roadmap task
     public LearningResourceResponse addResource(
             Long roadmapId, LearningResource resource) {
 
@@ -44,6 +45,7 @@ public class LearningResourceService {
         return convertToResponse(savedResource);
     }
 
+    // Get resources for one roadmap task
     public List<LearningResourceResponse> getResources(Long roadmapId) {
 
         if (!roadmapRepository.existsById(roadmapId)) {
@@ -59,6 +61,53 @@ public class LearningResourceService {
                 .toList();
     }
 
+    // Get all resources belonging to a user's roadmap
+    public List<LearningResourceResponse> getResourcesByUser(Long userId) {
+
+        return resourceRepository.findByRoadmap_User_Id(userId)
+                .stream()
+                .map(this::convertToResponse)
+                .toList();
+    }
+
+    // Update an existing learning resource
+    public LearningResourceResponse updateResource(
+            Long resourceId, LearningResource updatedResource) {
+
+        LearningResource existingResource =
+                resourceRepository.findById(resourceId)
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Learning resource not found"
+                        ));
+
+        existingResource.setTitle(updatedResource.getTitle());
+        existingResource.setDescription(updatedResource.getDescription());
+        existingResource.setResourceType(updatedResource.getResourceType());
+        existingResource.setResourceUrl(updatedResource.getResourceUrl());
+        existingResource.setEstimatedDuration(
+                updatedResource.getEstimatedDuration()
+        );
+
+        LearningResource savedResource =
+                resourceRepository.save(existingResource);
+
+        return convertToResponse(savedResource);
+    }
+
+    // Delete a learning resource by ID
+    public void deleteResource(Long resourceId) {
+
+        LearningResource resource = resourceRepository.findById(resourceId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Learning resource not found"
+                ));
+
+        resourceRepository.delete(resource);
+    }
+
+    // Convert entity into response DTO
     private LearningResourceResponse convertToResponse(
             LearningResource resource) {
 
