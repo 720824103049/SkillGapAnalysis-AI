@@ -6,7 +6,12 @@ import com.openai.models.ChatModel;
 import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import com.skillgap.skill_ai.dto.SkillGapResponse;
+import com.skillgap.skill_ai.dto.LearningResourceRecommendationResponse;
+
 import com.skillgap.skill_ai.entity.Message;
 import com.skillgap.skill_ai.entity.User;
 import com.skillgap.skill_ai.entity.CareerGoal;
@@ -17,6 +22,7 @@ import com.skillgap.skill_ai.Repository.LearningRoadmapRepository;
 
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -27,6 +33,8 @@ public class OpenAIService {
     private final UserRepository userRepository;
     private final LearningRoadmapRepository learningRoadmapRepository;
     private final ProjectCodeContextService projectCodeContextService;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public OpenAIService(
             OpenAIClient openAIClient,
@@ -41,6 +49,10 @@ public class OpenAIService {
         this.learningRoadmapRepository = learningRoadmapRepository;
         this.projectCodeContextService = projectCodeContextService;
     }
+
+    // =====================================================
+    // AI CHATBOT
+    // =====================================================
 
     public String generateCareerResponse(
             Long userId,
@@ -154,12 +166,9 @@ public class OpenAIService {
             }
         }
 
-        // STEP 5: Select only the relevant project source code
+        // STEP 5: Select relevant project source code
 
         String routingText = userMessage.toLowerCase();
-
-        // For follow-up questions, use the latest previous user question
-        // only when the current question does not identify a module.
 
         if (!containsModuleKeyword(routingText)
                 && chatHistory != null) {
@@ -195,7 +204,6 @@ public class OpenAIService {
                     "LEARNING ROADMAP SOURCE CODE:\n"
                     + projectCodeContextService
                             .getLearningRoadmapCode();
-
         }
 
         // Skill Gap Analysis
@@ -209,7 +217,6 @@ public class OpenAIService {
                     "SKILL GAP ANALYSIS SOURCE CODE:\n"
                     + projectCodeContextService
                             .getSkillGapAnalysisCode();
-
         }
 
         // Skill Assessment
@@ -225,7 +232,6 @@ public class OpenAIService {
                     "SKILL ASSESSMENT SOURCE CODE:\n"
                     + projectCodeContextService
                             .getSkillAssessmentCode();
-
         }
 
         // User Management
@@ -242,7 +248,6 @@ public class OpenAIService {
                     "USER MANAGEMENT SOURCE CODE:\n"
                     + projectCodeContextService
                             .getUserManagementCode();
-
         }
 
         if (relevantProjectCode.isEmpty()) {
@@ -373,15 +378,10 @@ public class OpenAIService {
                 RELEVANT ACTUAL PROJECT SOURCE CODE
                 ====================================
 
-                The following source code was selected for the
-                student's current question.
-
                 Rules:
-                - Read the supplied source code before answering.
+                - Read supplied source code before answering.
                 - Use actual class names and method names.
-                - Identify only actual constructor dependencies.
                 - Do not invent fields, methods or endpoints.
-                - Explain actual implementation accurately.
                 - If source code is not supplied, say so.
 
                 ACTUAL SOURCE CODE:
@@ -445,7 +445,207 @@ public class OpenAIService {
                 .orElse("Sorry, I couldn't generate a response.");
     }
 
-    // Checks whether a message identifies a known project module
+    // =====================================================
+    // AI LEARNING RESOURCE RECOMMENDATIONS
+    // =====================================================
+
+    public List<LearningResourceRecommendationResponse>
+            generateLearningResourceRecommendations(Long userId) {
+
+        // STEP 1: Check user
+
+        userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "User not found: " + userId));
+
+        // STEP 2: Retrieve skill gaps
+
+        List<SkillGapResponse> skillGaps =
+                skillGapService.analyzeSkillGap(userId);
+
+        StringBuilder skillInformation = new StringBuilder();
+
+        int skillLimit = Math.min(skillGaps.size(), 5);
+
+        for (int i = 0; i < skillLimit; i++) {
+
+            SkillGapResponse gap = skillGaps.get(i);
+
+            if (!"Matched".equalsIgnoreCase(gap.getStatus())) {
+
+                skillInformation.append("\nSkill: ")
+                        .append(gap.getSkillName());
+
+                skillInformation.append("\nCurrent Level: ")
+                        .append(gap.getCurrentProficiency());
+
+                skillInformation.append("\nRequired Level: ")
+                        .append(gap.getRequiredProficiency());
+
+                skillInformation.append("\nStatus: ")
+                        .append(gap.getStatus());
+
+                skillInformation.append("\n");
+            }
+        }
+
+        // STEP 3: Retrieve pending roadmap tasks
+
+        List<LearningRoadmap> roadmapTasks =
+                learningRoadmapRepository
+                        .findByUserIdOrderBySequenceOrderAsc(userId);
+
+        StringBuilder roadmapInformation = new StringBuilder();
+
+        int recommendationLimit = 0;
+
+        for (LearningRoadmap task : roadmapTasks) {
+
+            if ("Pending".equalsIgnoreCase(task.getStatus())) {
+
+                if (recommendationLimit >= 3) {
+                    break;
+                }
+
+                roadmapInformation.append("\nRoadmap ID: ")
+                        .append(task.getId());
+
+                roadmapInformation.append("\nSkill: ")
+                        .append(task.getSkillName());
+
+                roadmapInformation.append("\nPriority: ")
+                        .append(task.getPriority());
+
+                roadmapInformation.append("\nTopics: ")
+                        .append(task.getRecommendedTopics());
+
+                roadmapInformation.append("\nCurrent Level: ")
+                        .append(task.getCurrentProficiency());
+
+                roadmapInformation.append("\nRequired Level: ")
+                        .append(task.getRequiredProficiency());
+
+                roadmapInformation.append("\n");
+
+                recommendationLimit++;
+            }
+        }
+
+        // STEP 4: Check pending tasks
+
+        if (roadmapInformation.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        // STEP 5: Prepare a short Groq prompt
+
+        String prompt = """
+                You are SkillSpring AI.
+
+                Recommend learning resources for the supplied student.
+
+                STUDENT SKILL GAPS:
+                %s
+
+                PENDING ROADMAP TASKS:
+                %s
+
+                STRICT RULES:
+
+                1. Recommend exactly ONE resource for each supplied roadmap task.
+                2. Recommend only for the supplied roadmap IDs.
+                3. Use the exact roadmap ID and skill name.
+                4. Prefer official documentation and trusted platforms.
+                5. Do not invent resource titles.
+                6. Do not claim that URLs have been verified.
+                7. If unsure about a URL, return an empty string.
+                8. Keep descriptions below 20 words.
+                9. Keep estimated duration short.
+                10. Return only valid JSON.
+                11. Do not use Markdown or code fences.
+                12. Return a complete JSON array.
+                13. Do not add explanations outside the JSON.
+
+                Use exactly this JSON structure:
+
+                [
+                  {
+                    "roadmapId": 25,
+                    "skillName": "Java",
+                    "title": "Java Documentation",
+                    "description": "Learn Java programming fundamentals.",
+                    "resourceType": "Documentation",
+                    "resourceUrl": "",
+                    "estimatedDuration": "2 hours"
+                  }
+                ]
+
+                If no recommendations can be made, return [].
+                """.formatted(
+                        skillInformation,
+                        roadmapInformation
+                );
+
+        // STEP 6: Send prompt to existing Groq integration
+
+        ChatCompletionCreateParams params =
+                ChatCompletionCreateParams.builder()
+                        .model(ChatModel.of("openai/gpt-oss-20b"))
+                        .addUserMessage(prompt)
+                        .build();
+
+        ChatCompletion response =
+                openAIClient.chat()
+                        .completions()
+                        .create(params);
+
+        // STEP 7: Get AI response
+
+        String aiResponse = response.choices()
+                .get(0)
+                .message()
+                .content()
+                .orElse("[]")
+                .trim();
+
+        // STEP 8: Remove Markdown code fences if returned
+
+        if (aiResponse.startsWith("```")) {
+
+            aiResponse = aiResponse
+                    .replaceFirst("^```(?:json)?\\s*", "")
+                    .replaceFirst("\\s*```$", "")
+                    .trim();
+        }
+
+        // STEP 9: Convert JSON into DTO objects
+
+        try {
+
+            List<LearningResourceRecommendationResponse> recommendations =
+                    objectMapper.readValue(
+                            aiResponse,
+                            new TypeReference<
+                                    List<LearningResourceRecommendationResponse>>() {
+                            }
+                    );
+
+            return recommendations;
+
+        } catch (Exception e) {
+
+            throw new RuntimeException(
+                    "Groq returned incomplete or invalid JSON. "
+                    + "Please try generating the recommendations again. "
+                    + "Response parsing error: " + e.getMessage(),
+                    e
+            );
+        }
+    }
+
+    // =====================================================
+    // MODULE KEYWORD DETECTION
+    // =====================================================
 
     private boolean containsModuleKeyword(String message) {
 

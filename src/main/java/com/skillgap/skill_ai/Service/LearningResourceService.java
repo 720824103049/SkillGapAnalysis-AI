@@ -28,22 +28,40 @@ public class LearningResourceService {
     }
 
     // Add a resource to a roadmap task
-    public LearningResourceResponse addResource(
-            Long roadmapId, LearningResource resource) {
+   
+public LearningResourceResponse addResource(
+        Long roadmapId,
+        LearningResource resource) {
 
-        LearningRoadmap roadmap = roadmapRepository.findById(roadmapId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Roadmap task not found"
-                ));
+    LearningRoadmap roadmap = roadmapRepository
+            .findById(roadmapId)
+            .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Learning roadmap not found"
+            ));
 
-        resource.setRoadmap(roadmap);
+    // Check for duplicate resource title
+    boolean alreadyExists =
+            resourceRepository.existsByRoadmapIdAndTitleIgnoreCase(
+                    roadmapId,
+                    resource.getTitle()
+            );
 
-        LearningResource savedResource =
-                resourceRepository.save(resource);
-
-        return convertToResponse(savedResource);
+    if (alreadyExists) {
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "A learning resource with this title already exists for this roadmap"
+        );
     }
+
+    resource.setRoadmap(roadmap);
+
+    LearningResource savedResource =
+            resourceRepository.save(resource);
+
+    return convertToResponse(savedResource);
+}
+
 
     // Get resources for one roadmap task
     public List<LearningResourceResponse> getResources(Long roadmapId) {

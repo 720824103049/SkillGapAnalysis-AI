@@ -14,4 +14,10 @@ public interface LearningResourceRepository
 
     // Get all resources belonging to a user's roadmap
     List<LearningResource> findByRoadmap_User_Id(Long userId);
+
+    // Check whether a resource with the same title exists
+    boolean existsByRoadmapIdAndTitleIgnoreCase(
+            Long roadmapId,
+            String title
+    );
 }
