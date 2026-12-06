@@ -4,15 +4,18 @@ package com.skillgap.skill_ai.Controller;
 import com.skillgap.skill_ai.Service.OpenAIService;
 import com.skillgap.skill_ai.Service.LearningResourceService;
 import com.skillgap.skill_ai.dto.LearningResourceRecommendationResponse;
-import com.skillgap.skill_ai.entity.LearningResource;
 import com.skillgap.skill_ai.dto.LearningResourceResponse;
+import com.skillgap.skill_ai.entity.LearningResource;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/learning-resource-recommendations")
@@ -51,6 +54,10 @@ public class LearningResourceRecommendationController {
 
             return ResponseEntity.ok(recommendations);
 
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(e.getReason());
+
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(e.getMessage());
@@ -84,6 +91,9 @@ public class LearningResourceRecommendationController {
             List<LearningResourceResponse> savedResources =
                     new ArrayList<>();
 
+            List<String> skippedDuplicates =
+                    new ArrayList<>();
+
             for (LearningResourceRecommendationResponse recommendation
                     : recommendations) {
 
@@ -97,17 +107,45 @@ public class LearningResourceRecommendationController {
                         recommendation.getEstimatedDuration()
                 );
 
-                LearningResourceResponse saved =
-                        learningResourceService.addResource(
-                                recommendation.getRoadmapId(),
-                                resource
-                        );
+                try {
+                    LearningResourceResponse saved =
+                            learningResourceService.addResource(
+                                    recommendation.getRoadmapId(),
+                                    resource
+                            );
 
-                savedResources.add(saved);
+                    savedResources.add(saved);
+
+                } catch (ResponseStatusException e) {
+
+                    if (e.getStatusCode() == HttpStatus.CONFLICT) {
+                        skippedDuplicates.add(
+                                recommendation.getTitle()
+                        );
+                    } else {
+                        throw e;
+                    }
+                }
             }
 
-            return ResponseEntity.status(HttpStatus.CREATED)
-                    .body(savedResources);
+            Map<String, Object> response = new LinkedHashMap<>();
+
+            response.put("message",
+                    "AI recommendations processed successfully");
+            response.put("savedCount", savedResources.size());
+            response.put("skippedCount", skippedDuplicates.size());
+            response.put("savedResources", savedResources);
+            response.put("skippedDuplicates", skippedDuplicates);
+
+            HttpStatus status = savedResources.isEmpty()
+                    ? HttpStatus.OK
+                    : HttpStatus.CREATED;
+
+            return ResponseEntity.status(status).body(response);
+
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(e.getReason());
 
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
