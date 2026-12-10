@@ -6,8 +6,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import com.skillgap.skill_ai.exception.ResourceNotFoundException;
-import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -34,18 +34,36 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST
         );
     }
+
+    // Handle resource not found errors
     @ExceptionHandler(ResourceNotFoundException.class)
-public ResponseEntity<Map<String, Object>> handleNotFound(
-        ResourceNotFoundException ex) {
+    public ResponseEntity<Map<String, Object>> handleNotFound(
+            ResourceNotFoundException ex) {
 
-    Map<String, Object> response = new LinkedHashMap<>();
+        Map<String, Object> response = new LinkedHashMap<>();
 
-    response.put("status", 404);
-    response.put("message", ex.getMessage());
+        response.put("status", 404);
+        response.put("message", ex.getMessage());
 
-    return new ResponseEntity<>(
-            response,
-            HttpStatus.NOT_FOUND
-    );
-}
+        return new ResponseEntity<>(
+                response,
+                HttpStatus.NOT_FOUND
+        );
+    }
+
+    // Handle ResponseStatusException
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleResponseStatus(
+            ResponseStatusException ex) {
+
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        response.put("status", ex.getStatusCode().value());
+        response.put("message", ex.getReason());
+
+        return new ResponseEntity<>(
+                response,
+                ex.getStatusCode()
+        );
+    }
 }

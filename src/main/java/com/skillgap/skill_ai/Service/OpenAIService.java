@@ -16,14 +16,21 @@ import com.skillgap.skill_ai.entity.Message;
 import com.skillgap.skill_ai.entity.User;
 import com.skillgap.skill_ai.entity.CareerGoal;
 import com.skillgap.skill_ai.entity.LearningRoadmap;
+import com.skillgap.skill_ai.entity.LearningResource;
 
 import com.skillgap.skill_ai.Repository.UserRepository;
 import com.skillgap.skill_ai.Repository.LearningRoadmapRepository;
+import com.skillgap.skill_ai.Repository.LearningResourceRepository;
 
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class OpenAIService {
@@ -33,6 +40,7 @@ public class OpenAIService {
     private final UserRepository userRepository;
     private final LearningRoadmapRepository learningRoadmapRepository;
     private final ProjectCodeContextService projectCodeContextService;
+    private final LearningResourceRepository learningResourceRepository;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -41,13 +49,15 @@ public class OpenAIService {
             SkillGapService skillGapService,
             UserRepository userRepository,
             LearningRoadmapRepository learningRoadmapRepository,
-            ProjectCodeContextService projectCodeContextService) {
+            ProjectCodeContextService projectCodeContextService,
+            LearningResourceRepository learningResourceRepository) {
 
         this.openAIClient = openAIClient;
         this.skillGapService = skillGapService;
         this.userRepository = userRepository;
         this.learningRoadmapRepository = learningRoadmapRepository;
         this.projectCodeContextService = projectCodeContextService;
+        this.learningResourceRepository = learningResourceRepository;
     }
 
     // =====================================================
@@ -489,23 +499,21 @@ public class OpenAIService {
             }
         }
 
-        // STEP 3: Retrieve pending roadmap tasks
+        // STEP 3: Retrieve all pending roadmap tasks
 
         List<LearningRoadmap> roadmapTasks =
                 learningRoadmapRepository
                         .findByUserIdOrderBySequenceOrderAsc(userId);
 
         StringBuilder roadmapInformation = new StringBuilder();
-
-        int recommendationLimit = 0;
+        StringBuilder existingResourceInformation = new StringBuilder();
+        Map<Long, LearningRoadmap> allowedTasks = new HashMap<>();
 
         for (LearningRoadmap task : roadmapTasks) {
 
             if ("Pending".equalsIgnoreCase(task.getStatus())) {
 
-                if (recommendationLimit >= 3) {
-                    break;
-                }
+                allowedTasks.put(task.getId(), task);
 
                 roadmapInformation.append("\nRoadmap ID: ")
                         .append(task.getId());
@@ -527,13 +535,34 @@ public class OpenAIService {
 
                 roadmapInformation.append("\n");
 
-                recommendationLimit++;
+                // Show Groq which resources are already saved for this task.
+                // Existing resources do not block a new recommendation.
+                List<LearningResource> savedResources =
+                        learningResourceRepository.findByRoadmapId(task.getId());
+
+                existingResourceInformation.append("\nRoadmap ID: ")
+                        .append(task.getId())
+                        .append(" (")
+                        .append(task.getSkillName())
+                        .append(")");
+
+                if (savedResources.isEmpty()) {
+                    existingResourceInformation.append("\nNo resources saved yet.\n");
+                } else {
+                    for (LearningResource savedResource : savedResources) {
+                        existingResourceInformation.append("\n- Title: ")
+                                .append(savedResource.getTitle())
+                                .append(" | URL: ")
+                                .append(savedResource.getResourceUrl())
+                                .append("\n");
+                    }
+                }
             }
         }
 
-        // STEP 4: Check pending tasks
+        // STEP 4: Return an empty list if there are no pending tasks
 
-        if (roadmapInformation.isEmpty()) {
+        if (allowedTasks.isEmpty()) {
             return new ArrayList<>();
         }
 
@@ -550,21 +579,26 @@ public class OpenAIService {
                 PENDING ROADMAP TASKS:
                 %s
 
+                RESOURCES ALREADY SAVED FOR THESE TASKS:
+                %s
+
                 STRICT RULES:
 
-                1. Recommend exactly ONE resource for each supplied roadmap task.
-                2. Recommend only for the supplied roadmap IDs.
-                3. Use the exact roadmap ID and skill name.
-                4. Prefer official documentation and trusted platforms.
-                5. Do not invent resource titles.
-                6. Do not claim that URLs have been verified.
-                7. If unsure about a URL, return an empty string.
-                8. Keep descriptions below 20 words.
-                9. Keep estimated duration short.
-                10. Return only valid JSON.
-                11. Do not use Markdown or code fences.
-                12. Return a complete JSON array.
-                13. Do not add explanations outside the JSON.
+                1. Recommend exactly ONE NEW resource for each supplied roadmap task.
+                2. Existing saved resources do NOT prevent a new recommendation.
+                3. Do not repeat any existing resource title or URL listed above.
+                4. Recommend only for the supplied roadmap IDs.
+                5. Use the exact roadmap ID and skill name.
+                6. Prefer official documentation and trusted platforms.
+                7. Do not invent resource titles.
+                8. Do not claim that URLs have been verified.
+                9. If unsure about a URL, return an empty string.
+                10. Keep descriptions below 20 words.
+                11. Keep estimated duration short.
+                12. Return only valid JSON.
+                13. Do not use Markdown or code fences.
+                14. Return a complete JSON array.
+                15. Do not add explanations outside the JSON.
 
                 Use exactly this JSON structure:
 
@@ -583,10 +617,11 @@ public class OpenAIService {
                 If no recommendations can be made, return [].
                 """.formatted(
                         skillInformation,
-                        roadmapInformation
+                        roadmapInformation,
+                        existingResourceInformation
                 );
 
-        // STEP 6: Send prompt to existing Groq integration
+        // STEP 6: Send prompt to the existing Groq integration
 
         ChatCompletionCreateParams params =
                 ChatCompletionCreateParams.builder()
@@ -618,7 +653,7 @@ public class OpenAIService {
                     .trim();
         }
 
-        // STEP 9: Convert JSON into DTO objects
+        // STEP 9: Parse JSON and validate recommendations
 
         try {
 
@@ -630,17 +665,135 @@ public class OpenAIService {
                             }
                     );
 
-            return recommendations;
+            List<LearningResourceRecommendationResponse> validRecommendations =
+                    new ArrayList<>();
+
+            Set<Long> processedRoadmapIds = new HashSet<>();
+            Set<String> processedTitles = new HashSet<>();
+            Set<String> processedUrls = new HashSet<>();
+
+            for (LearningResourceRecommendationResponse recommendation
+                    : recommendations) {
+
+                if (recommendation == null
+                        || recommendation.getRoadmapId() == null) {
+                    continue;
+                }
+
+                // Only accept roadmap IDs belonging to the pending tasks
+
+                LearningRoadmap matchingTask =
+                        allowedTasks.get(recommendation.getRoadmapId());
+
+                if (matchingTask == null) {
+                    continue;
+                }
+
+                // Accept only the exact skill name for that roadmap task
+
+                if (isBlank(recommendation.getSkillName())
+                        || !matchingTask.getSkillName().equalsIgnoreCase(
+                                recommendation.getSkillName().trim())) {
+                    continue;
+                }
+
+                // Required recommendation fields must not be empty
+
+                if (isBlank(recommendation.getTitle())
+                        || isBlank(recommendation.getDescription())
+                        || isBlank(recommendation.getResourceType())
+                        || isBlank(recommendation.getEstimatedDuration())) {
+                    continue;
+                }
+
+                Long roadmapId = recommendation.getRoadmapId();
+
+                // Keep only one recommendation for each roadmap task
+
+                if (processedRoadmapIds.contains(roadmapId)) {
+                    continue;
+                }
+
+                String normalizedTitle = normalize(
+                        recommendation.getTitle());
+
+                String normalizedUrl = normalize(
+                        recommendation.getResourceUrl());
+
+                String titleKey = roadmapId + "|" + normalizedTitle;
+                String urlKey = roadmapId + "|" + normalizedUrl;
+
+                // Remove duplicate recommendations in this AI response
+
+                if (processedTitles.contains(titleKey)
+                        || (!normalizedUrl.isEmpty()
+                        && processedUrls.contains(urlKey))) {
+                    continue;
+                }
+
+                // Check resources already saved for this roadmap task
+
+                List<LearningResource> savedResources =
+                        learningResourceRepository.findByRoadmapId(roadmapId);
+
+                boolean alreadySaved = false;
+
+                for (LearningResource savedResource : savedResources) {
+
+                    boolean sameTitle =
+                            !isBlank(savedResource.getTitle())
+                            && normalize(savedResource.getTitle())
+                                    .equals(normalizedTitle);
+
+                    boolean sameUrl =
+                            !normalizedUrl.isEmpty()
+                            && !isBlank(savedResource.getResourceUrl())
+                            && normalize(savedResource.getResourceUrl())
+                                    .equals(normalizedUrl);
+
+                    if (sameTitle || sameUrl) {
+                        alreadySaved = true;
+                        break;
+                    }
+                }
+
+                if (alreadySaved) {
+                    continue;
+                }
+
+                validRecommendations.add(recommendation);
+                processedRoadmapIds.add(roadmapId);
+                processedTitles.add(titleKey);
+
+                if (!normalizedUrl.isEmpty()) {
+                    processedUrls.add(urlKey);
+                }
+            }
+
+            return validRecommendations;
 
         } catch (Exception e) {
 
             throw new RuntimeException(
                     "Groq returned incomplete or invalid JSON. "
                     + "Please try generating the recommendations again. "
-                    + "Response parsing error: " + e.getMessage(),
+                    + "Response parsing or validation error: " + e.getMessage(),
                     e
             );
         }
+    }
+
+    // Check whether a string is null, empty or whitespace
+    private boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    // Normalize text for case-insensitive duplicate comparison
+    private String normalize(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.trim().toLowerCase(Locale.ROOT);
     }
 
     // =====================================================

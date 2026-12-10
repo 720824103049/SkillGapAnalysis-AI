@@ -4,7 +4,8 @@ package com.skillgap.skill_ai.Service;
 import com.skillgap.skill_ai.entity.User;
 import com.skillgap.skill_ai.entity.UserSkill;
 import com.skillgap.skill_ai.entity.CareerRequiredSkill;
-
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import com.skillgap.skill_ai.dto.SkillGapResponse;
 
 import com.skillgap.skill_ai.Repository.UserRepository;
@@ -36,11 +37,14 @@ public class SkillGapService {
     public List<SkillGapResponse> analyzeSkillGap(Long userId) {
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+        .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "User not found"));
 
-        if (user.getCareerGoal() == null) {
-            throw new RuntimeException("User has not selected a career goal");
-        }
+       if (user.getCareerGoal() == null) {
+    throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "User has not selected a career goal");
+}
 
         Long careerGoalId = user.getCareerGoal().getId();
 

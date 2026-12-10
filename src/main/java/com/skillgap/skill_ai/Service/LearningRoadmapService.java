@@ -1,6 +1,7 @@
 
 package com.skillgap.skill_ai.Service;
-
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import com.skillgap.skill_ai.dto.SkillGapResponse;
 import com.skillgap.skill_ai.dto.RoadmapProgressResponse;
 import com.skillgap.skill_ai.entity.*;
@@ -27,30 +28,43 @@ public class LearningRoadmapService {
         this.skillGapService = skillGapService;
     }
 
-    public RoadmapProgressResponse getRoadmapProgress(Long userId) {
+   
 
-        long totalTasks = roadmapRepository.countByUserId(userId);
+public RoadmapProgressResponse getRoadmapProgress(Long userId) {
 
-        long completedTasks =
-                roadmapRepository.countByUserIdAndStatus(userId, "Completed");
+    // Check whether the user exists
+    userRepository.findById(userId)
+            .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "User not found"));
 
-        long pendingTasks =
-                roadmapRepository.countByUserIdAndStatus(userId, "Pending");
+    long totalTasks = roadmapRepository.countByUserId(userId);
 
-        double progressPercentage = 0.0;
+    long completedTasks =
+            roadmapRepository.countByUserIdAndStatus(userId, "Completed");
 
-        if (totalTasks > 0) {
-            progressPercentage =
-                    (completedTasks * 100.0) / totalTasks;
-        }
+    long pendingTasks =
+            roadmapRepository.countByUserIdAndStatus(userId, "Pending");
 
-        return new RoadmapProgressResponse(
-                totalTasks,
-                completedTasks,
-                pendingTasks,
-                progressPercentage
-        );
+    long inProgressTasks =
+            roadmapRepository.countByUserIdAndStatus(userId, "In Progress");
+
+    double progressPercentage = 0.0;
+
+    if (totalTasks > 0) {
+        progressPercentage =
+                (completedTasks * 100.0) / totalTasks;
     }
+
+    return new RoadmapProgressResponse(
+            totalTasks,
+            completedTasks,
+            pendingTasks,
+            inProgressTasks,
+            progressPercentage
+    );
+}
+
+
 
     public List<LearningRoadmap> generateRoadmap(Long userId) {
 
@@ -134,20 +148,30 @@ roadmap.setPriority(
                 .findByUserIdOrderBySequenceOrderAsc(userId);
     }
 
-    public LearningRoadmap updateProgress(Long roadmapId, String status) {
+   
 
-        LearningRoadmap roadmap = roadmapRepository.findById(roadmapId)
-                .orElseThrow(() ->
-                        new RuntimeException("Roadmap not found"));
+public LearningRoadmap updateProgress(Long roadmapId, String status) {
 
-        if (!status.equals("Pending") && !status.equals("Completed")) {
-            throw new RuntimeException("Invalid status");
-        }
+    LearningRoadmap roadmap = roadmapRepository.findById(roadmapId)
+            .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Roadmap not found"));
 
-        roadmap.setStatus(status);
+    if (status == null ||
+            (!status.equals("Pending")
+            && !status.equals("In Progress")
+            && !status.equals("Completed"))) {
 
-        return roadmapRepository.save(roadmap);
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Invalid status. Allowed values: Pending, In Progress, Completed"
+        );
     }
+
+    roadmap.setStatus(status);
+
+    return roadmapRepository.save(roadmap);
+}
+
 
     private String getRecommendedTopics(String skillName) {
 

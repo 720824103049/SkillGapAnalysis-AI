@@ -20,4 +20,22 @@ public interface LearningResourceRepository
             Long roadmapId,
             String title
     );
+    // Check whether a resource with the same URL exists
+boolean existsByRoadmapIdAndResourceUrlIgnoreCase(
+        Long roadmapId,
+        String resourceUrl
+);
+// Check duplicate title excluding the current resource
+boolean existsByRoadmapIdAndTitleIgnoreCaseAndIdNot(
+        Long roadmapId,
+        String title,
+        Long resourceId
+);
+
+// Check duplicate URL excluding the current resource
+boolean existsByRoadmapIdAndResourceUrlIgnoreCaseAndIdNot(
+        Long roadmapId,
+        String resourceUrl,
+        Long resourceId
+);
 }
