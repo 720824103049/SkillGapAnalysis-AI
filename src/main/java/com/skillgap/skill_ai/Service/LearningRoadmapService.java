@@ -1,13 +1,19 @@
 
 package com.skillgap.skill_ai.Service;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+
 import com.skillgap.skill_ai.dto.SkillGapResponse;
 import com.skillgap.skill_ai.dto.RoadmapProgressResponse;
 import com.skillgap.skill_ai.entity.*;
 import com.skillgap.skill_ai.Repository.*;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -28,49 +34,72 @@ public class LearningRoadmapService {
         this.skillGapService = skillGapService;
     }
 
-   
+    // Verify that the logged-in user owns the requested user ID
+    private void validateUserAccess(Long userId) {
 
-public RoadmapProgressResponse getRoadmapProgress(Long userId) {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
 
-    // Check whether the user exists
-    userRepository.findById(userId)
-            .orElseThrow(() -> new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "User not found"));
+        String loggedInEmail = authentication.getName();
 
-    long totalTasks = roadmapRepository.countByUserId(userId);
+        User loggedInUser = userRepository.findByEmail(loggedInEmail)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Authenticated user not found"
+                ));
 
-    long completedTasks =
-            roadmapRepository.countByUserIdAndStatus(userId, "Completed");
-
-    long pendingTasks =
-            roadmapRepository.countByUserIdAndStatus(userId, "Pending");
-
-    long inProgressTasks =
-            roadmapRepository.countByUserIdAndStatus(userId, "In Progress");
-
-    double progressPercentage = 0.0;
-
-    if (totalTasks > 0) {
-        progressPercentage =
-                (completedTasks * 100.0) / totalTasks;
+        if (!loggedInUser.getId().equals(userId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You are not allowed to access another user's data"
+            );
+        }
     }
 
-    return new RoadmapProgressResponse(
-            totalTasks,
-            completedTasks,
-            pendingTasks,
-            inProgressTasks,
-            progressPercentage
-    );
-}
+    // Get roadmap progress
+    public RoadmapProgressResponse getRoadmapProgress(Long userId) {
 
+        validateUserAccess(userId);
 
+        userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"));
 
+        long totalTasks = roadmapRepository.countByUserId(userId);
+
+        long completedTasks =
+                roadmapRepository.countByUserIdAndStatus(userId, "Completed");
+
+        long pendingTasks =
+                roadmapRepository.countByUserIdAndStatus(userId, "Pending");
+
+        long inProgressTasks =
+                roadmapRepository.countByUserIdAndStatus(userId, "In Progress");
+
+        double progressPercentage = 0.0;
+
+        if (totalTasks > 0) {
+            progressPercentage =
+                    (completedTasks * 100.0) / totalTasks;
+        }
+
+        return new RoadmapProgressResponse(
+                totalTasks,
+                completedTasks,
+                pendingTasks,
+                inProgressTasks,
+                progressPercentage
+        );
+    }
+
+    // Generate roadmap
     public List<LearningRoadmap> generateRoadmap(Long userId) {
 
+        validateUserAccess(userId);
+
         User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"));
 
         List<LearningRoadmap> existingRoadmap =
                 roadmapRepository.findByUserIdOrderBySequenceOrderAsc(userId);
@@ -81,18 +110,23 @@ public RoadmapProgressResponse getRoadmapProgress(Long userId) {
 
         return createRoadmap(user);
     }
-@Transactional
-public List<LearningRoadmap> regenerateRoadmap(Long userId)  {
+
+    // Regenerate roadmap
+    @Transactional
+    public List<LearningRoadmap> regenerateRoadmap(Long userId) {
+
+        validateUserAccess(userId);
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"));
 
         roadmapRepository.deleteByUserId(userId);
 
         return createRoadmap(user);
     }
 
+    // Create roadmap based on skill gaps
     private List<LearningRoadmap> createRoadmap(User user) {
 
         Long userId = user.getId();
@@ -115,15 +149,18 @@ public List<LearningRoadmap> regenerateRoadmap(Long userId)  {
 
             roadmap.setUser(user);
             roadmap.setSkillName(gap.getSkillName());
+
             roadmap.setCurrentProficiency(
                     gap.getCurrentProficiency());
+
             roadmap.setRequiredProficiency(
                     gap.getRequiredProficiency());
-roadmap.setPriority(
-        gap.getCurrentProficiency() == null
-                || gap.getCurrentProficiency().equalsIgnoreCase("Beginner")
-                && gap.getRequiredProficiency().equalsIgnoreCase("Advanced")
-                ? "High" : "Medium");
+
+            roadmap.setPriority(
+                    gap.getCurrentProficiency() == null
+                            || gap.getCurrentProficiency().equalsIgnoreCase("Beginner")
+                            && gap.getRequiredProficiency().equalsIgnoreCase("Advanced")
+                            ? "High" : "Medium");
 
             roadmap.setRecommendedTopics(
                     getRecommendedTopics(gap.getSkillName()));
@@ -138,41 +175,46 @@ roadmap.setPriority(
         return roadmapRepository.saveAll(roadmapList);
     }
 
+    // Get user's roadmap
     public List<LearningRoadmap> getRoadmap(Long userId) {
 
+        validateUserAccess(userId);
+
         userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"));
 
         return roadmapRepository
                 .findByUserIdOrderBySequenceOrderAsc(userId);
     }
 
-   
+    // Update roadmap progress
+    public LearningRoadmap updateProgress(Long roadmapId, String status) {
 
-public LearningRoadmap updateProgress(Long roadmapId, String status) {
+        LearningRoadmap roadmap = roadmapRepository.findById(roadmapId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Roadmap not found"));
 
-    LearningRoadmap roadmap = roadmapRepository.findById(roadmapId)
-            .orElseThrow(() -> new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Roadmap not found"));
+        // Check ownership of the roadmap
+        validateUserAccess(roadmap.getUser().getId());
 
-    if (status == null ||
-            (!status.equals("Pending")
-            && !status.equals("In Progress")
-            && !status.equals("Completed"))) {
+        if (status == null ||
+                (!status.equals("Pending")
+                && !status.equals("In Progress")
+                && !status.equals("Completed"))) {
 
-        throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Invalid status. Allowed values: Pending, In Progress, Completed"
-        );
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid status. Allowed values: Pending, In Progress, Completed"
+            );
+        }
+
+        roadmap.setStatus(status);
+
+        return roadmapRepository.save(roadmap);
     }
 
-    roadmap.setStatus(status);
-
-    return roadmapRepository.save(roadmap);
-}
-
-
+    // Recommended topics for each skill
     private String getRecommendedTopics(String skillName) {
 
         switch (skillName.toLowerCase()) {

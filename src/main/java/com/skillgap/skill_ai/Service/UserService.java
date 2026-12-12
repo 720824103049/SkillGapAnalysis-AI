@@ -10,6 +10,10 @@ import com.skillgap.skill_ai.Repository.CareerGoalRepository;
 import com.skillgap.skill_ai.exception.ResourceNotFoundException;
 
 import org.springframework.stereotype.Service;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.List;
 
 @Service
@@ -17,17 +21,36 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final CareerGoalRepository careerGoalRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public UserService(
             UserRepository userRepository,
-            CareerGoalRepository careerGoalRepository) {
+            CareerGoalRepository careerGoalRepository,
+            PasswordEncoder passwordEncoder) {
 
         this.userRepository = userRepository;
         this.careerGoalRepository = careerGoalRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     // Register a new user
     public User registerUser(User user) {
+
+        if (user.getPassword() == null || user.getPassword().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Password cannot be empty");
+        }
+
+        if (userRepository.existsByEmail(user.getEmail())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Email is already registered");
+        }
+
+        // Hash password before saving
+        user.setPassword(passwordEncoder.encode(user.getPassword()));
+
         return userRepository.save(user);
     }
 

@@ -1,6 +1,7 @@
 
 package com.skillgap.skill_ai.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -23,6 +24,11 @@ public class User {
     @Email(message = "Enter a valid email address")
     @Column(nullable = false, unique = true)
     private String email;
+
+    // Password is write-only in JSON responses
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @Column(name = "password")
+    private String password;
 
     @ManyToOne
     @JoinColumn(name = "career_goal_id")
@@ -54,6 +60,14 @@ public class User {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
     }
 
     public CareerGoal getCareerGoal() {
