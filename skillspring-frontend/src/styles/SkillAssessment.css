@@ -1,0 +1,274 @@
+
+.skill-assessment-page {
+    width: 100%;
+    padding: 10px 5px 30px;
+    color: #172554;
+}
+
+/* Header */
+
+.assessment-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 28px;
+}
+
+.assessment-label {
+    display: inline-block;
+    color: #0d9488;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.8px;
+    margin-bottom: 10px;
+}
+
+.assessment-header h1 {
+    font-size: 30px;
+    font-weight: 750;
+    color: #172554;
+    margin: 0 0 9px;
+}
+
+.assessment-header p {
+    color: #64748b;
+    font-size: 14px;
+    margin: 0;
+    line-height: 1.6;
+}
+
+/* Summary cards */
+
+.assessment-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 35px;
+}
+
+.summary-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 22px;
+    box-shadow: 0 4px 15px rgba(15, 23, 42, 0.035);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.summary-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.07);
+}
+
+.summary-card span {
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.summary-card h2 {
+    color: #172554;
+    font-size: 30px;
+    margin: 12px 0 0;
+    font-weight: 750;
+}
+
+/* Section heading */
+
+.assessment-section-heading {
+    margin-bottom: 20px;
+}
+
+.assessment-section-heading h2 {
+    font-size: 20px;
+    color: #172554;
+    margin: 0 0 6px;
+    font-weight: 700;
+}
+
+.assessment-section-heading p {
+    color: #64748b;
+    font-size: 13px;
+    margin: 0;
+}
+
+/* Skills grid */
+
+.assessment-skills-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.assessment-skill-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 17px;
+    padding: 21px;
+    transition: all 0.25s ease;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.025);
+}
+
+.assessment-skill-card:hover {
+    border-color: #99f6e4;
+    transform: translateY(-4px);
+    box-shadow: 0 12px 28px rgba(13, 148, 136, 0.09);
+}
+
+.skill-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 17px;
+}
+
+.skill-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #e0f2fe, #ccfbf1);
+    color: #0f766e;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 19px;
+    font-weight: 800;
+}
+
+.skill-category {
+    background: #f0fdfa;
+    color: #0f766e;
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.assessment-skill-card h3 {
+    color: #172554;
+    font-size: 17px;
+    margin: 0 0 20px;
+    font-weight: 700;
+}
+
+.assessment-skill-card label {
+    display: block;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 650;
+    margin-bottom: 8px;
+}
+
+/* Dropdown */
+
+.assessment-skill-card select {
+    width: 100%;
+    padding: 12px 13px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    outline: none;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.assessment-skill-card select:focus {
+    border-color: #0d9488;
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+    background: #ffffff;
+}
+
+/* Save button */
+
+.assessment-save-button {
+    width: 100%;
+    margin-top: 15px;
+    padding: 12px;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #0f766e, #0d9488);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.assessment-save-button:hover:not(:disabled) {
+    background: linear-gradient(135deg, #115e59, #0f766e);
+    box-shadow: 0 5px 14px rgba(13, 148, 136, 0.2);
+    transform: translateY(-1px);
+}
+
+.assessment-save-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Feedback messages */
+
+.assessment-message {
+    padding: 13px 16px;
+    border-radius: 10px;
+    margin-bottom: 20px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.assessment-message.success {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #047857;
+}
+
+.assessment-message.error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+}
+
+/* Loading */
+
+.assessment-loading {
+    padding: 50px 20px;
+    text-align: center;
+    color: #0f766e;
+    font-weight: 650;
+}
+
+/* Responsive design */
+
+@media (max-width: 1100px) {
+    .assessment-skills-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 700px) {
+    .skill-assessment-page {
+        padding: 5px 0 25px;
+    }
+
+    .assessment-header h1 {
+        font-size: 25px;
+    }
+
+    .assessment-summary {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .summary-card {
+        padding: 17px;
+    }
+
+    .summary-card h2 {
+        font-size: 25px;
+    }
+
+    .assessment-skills-grid {
+        grid-template-columns: 1fr;
+    }
+}
