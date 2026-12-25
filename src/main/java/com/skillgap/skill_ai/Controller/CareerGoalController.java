@@ -40,4 +40,21 @@ public class CareerGoalController {
 
         return careerGoalService.getCareerGoalById(id);
     }
+
+    // Get careers by category
+    @GetMapping("/category/{category}")
+    public List<CareerGoal> getCareersByCategory(
+            @PathVariable String category) {
+
+        return careerGoalService.getCareersByCategory(category);
+    }
+
+    // Search careers
+    @GetMapping("/search")
+    public List<CareerGoal> searchCareers(
+            @RequestParam String keyword) {
+
+        return careerGoalService.searchCareers(keyword);
+    }
+
 }

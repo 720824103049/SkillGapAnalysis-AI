@@ -10,6 +10,8 @@ import com.skillgap.skill_ai.entity.LearningResource;
 import com.skillgap.skill_ai.entity.LearningRoadmap;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -22,7 +24,6 @@ public class LearningResourceService {
     private final LearningRoadmapRepository roadmapRepository;
     private final UserRepository userRepository;
 
-    // Constructor injection
     public LearningResourceService(
             LearningResourceRepository resourceRepository,
             LearningRoadmapRepository roadmapRepository,
@@ -33,10 +34,98 @@ public class LearningResourceService {
         this.userRepository = userRepository;
     }
 
-    // Add a new learning resource
+    // Get the currently authenticated user's ID
+    private Long getAuthenticatedUserId() {
+
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getName())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Please log in to access this resource"
+            );
+        }
+
+        return userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Authenticated user not found"
+                )).getId();
+    }
+
+    // Verify that a roadmap belongs to the logged-in user
+    // Verify that the roadmap belongs to the authenticated user
+public void validateRoadmapOwnership(Long roadmapId, Long userId) {
+
+    // Get logged-in user's ID
+    Long authenticatedUserId = getAuthenticatedUserId();
+
+    // Verify requested user ID
+    if (!authenticatedUserId.equals(userId)) {
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "You are not allowed to access another user's data"
+        );
+    }
+
+    // Verify roadmap ownership
+    LearningRoadmap roadmap = roadmapRepository.findById(roadmapId)
+            .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Roadmap not found"
+            ));
+
+    if (roadmap.getUser() == null
+            || !roadmap.getUser().getId().equals(authenticatedUserId)) {
+
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "You are not allowed to access this roadmap"
+        );
+    }
+}
+// Verify that the requested user is the logged-in user
+private void validateUserAccess(Long userId) {
+
+    Long authenticatedUserId = getAuthenticatedUserId();
+
+    if (!authenticatedUserId.equals(userId)) {
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "You are not allowed to access another user's data"
+        );
+    }
+}
+    // Verify ownership of a learning resource
+    private void validateResourceOwnership(LearningResource resource) {
+
+        Long userId = getAuthenticatedUserId();
+
+        if (resource.getRoadmap() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Resource roadmap not found"
+            );
+        }
+
+        validateRoadmapOwnership(
+                resource.getRoadmap().getId(),
+                userId
+        );
+    }
+
+    // Add a learning resource
     public LearningResourceResponse addResource(
             Long roadmapId,
             LearningResource resource) {
+
+        Long userId = getAuthenticatedUserId();
+
+        validateRoadmapOwnership(roadmapId, userId);
 
         LearningRoadmap roadmap = roadmapRepository.findById(roadmapId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -72,42 +161,23 @@ public class LearningResourceService {
         return convertToResponse(savedResource);
     }
 
-    // Get all resources belonging to a roadmap
+    // Get resources belonging to a roadmap
     public List<LearningResourceResponse> getResources(Long roadmapId) {
 
-        if (!roadmapRepository.existsById(roadmapId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Roadmap not found"
-            );
-        }
+        Long userId = getAuthenticatedUserId();
+
+        validateRoadmapOwnership(roadmapId, userId);
 
         return resourceRepository.findByRoadmapId(roadmapId)
                 .stream()
                 .map(this::convertToResponse)
                 .toList();
     }
-    // Verify that a roadmap belongs to the requested user
-public void validateRoadmapOwnership(Long roadmapId, Long userId) {
-
-    LearningRoadmap roadmap = roadmapRepository.findById(roadmapId)
-            .orElseThrow(() -> new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Roadmap not found"
-            ));
-
-    if (roadmap.getUser() == null
-            || !roadmap.getUser().getId().equals(userId)) {
-
-        throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "This roadmap does not belong to the requested user"
-        );
-    }
-}
 
     // Get all resources belonging to a user
     public List<LearningResourceResponse> getResourcesByUser(Long userId) {
+
+        validateUserAccess(userId);
 
         if (!userRepository.existsById(userId)) {
             throw new ResponseStatusException(
@@ -134,9 +204,12 @@ public void validateRoadmapOwnership(Long roadmapId, Long userId) {
                                 "Learning resource not found"
                         ));
 
+        // Verify ownership before updating
+        validateResourceOwnership(existingResource);
+
         Long roadmapId = existingResource.getRoadmap().getId();
 
-        // Check duplicate title, excluding current resource
+        // Check duplicate title
         if (resourceRepository
                 .existsByRoadmapIdAndTitleIgnoreCaseAndIdNot(
                         roadmapId,
@@ -149,7 +222,7 @@ public void validateRoadmapOwnership(Long roadmapId, Long userId) {
             );
         }
 
-        // Check duplicate URL, excluding current resource
+        // Check duplicate URL
         if (resourceRepository
                 .existsByRoadmapIdAndResourceUrlIgnoreCaseAndIdNot(
                         roadmapId,
@@ -185,6 +258,9 @@ public void validateRoadmapOwnership(Long roadmapId, Long userId) {
                                 HttpStatus.NOT_FOUND,
                                 "Learning resource not found"
                         ));
+
+        // Verify ownership before deleting
+        validateResourceOwnership(resource);
 
         resourceRepository.delete(resource);
     }

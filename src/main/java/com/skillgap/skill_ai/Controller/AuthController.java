@@ -27,4 +27,13 @@ public class AuthController {
 
         return ResponseEntity.ok(response);
     }
+    @PostMapping("/reset-password")
+public ResponseEntity<String> resetPassword(
+        @RequestParam String email,
+        @RequestParam String newPassword) {
+
+    authService.resetPassword(email, newPassword);
+
+    return ResponseEntity.ok("Password updated successfully");
+}
 }

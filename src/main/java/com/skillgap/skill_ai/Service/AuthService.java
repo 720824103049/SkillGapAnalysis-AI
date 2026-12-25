@@ -1,4 +1,3 @@
-
 package com.skillgap.skill_ai.Service;
 
 import com.skillgap.skill_ai.Repository.UserRepository;
@@ -51,6 +50,21 @@ public class AuthService {
 
         return new AuthResponse(
                 token,
-                "Login successful");
+                "Login successful",
+                user.getId()
+        );
+    }
+
+    public void resetPassword(String email, String newPassword) {
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "User not found"));
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+
+        userRepository.save(user);
     }
 }
